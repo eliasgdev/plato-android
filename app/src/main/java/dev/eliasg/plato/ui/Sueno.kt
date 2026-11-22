@@ -25,7 +25,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.eliasg.plato.Acciones
 import dev.eliasg.plato.datos.Pantalla
 import java.time.Instant
 import java.time.ZoneId
@@ -34,15 +33,17 @@ import java.util.Locale
 
 private fun duracion(min: Int) = "${min / 60} h ${"%02d".format(min % 60)}"
 
+/** Parte de sueño dentro de Progreso. */
 @Composable
-fun PantallaSueno(acciones: Acciones) {
+fun SeccionSueno() {
     val ctx = LocalContext.current
     val zona = ZoneId.systemDefault()
     val es = Locale.forLanguageTag("es-CO")
 
     if (!Pantalla.tienePermiso(ctx)) {
-        Encabezado("Sueño", { Titulo("¿Cuánto duermes de verdad?") }, "Plato mira a qué horas se apaga y se prende tu pantalla para estimar cuándo te dormiste y cuándo te despertaste. Nada sale del celular.")
-        Spacer(Modifier.height(20.dp))
+        Seccion("Sueño") {}
+        Nota("Plato mira a qué horas se apaga y se prende tu pantalla para estimar cuándo te dormiste y cuándo te despertaste. Nada sale del celular.")
+        Spacer(Modifier.height(12.dp))
         BotonPrincipal("Dar acceso al uso", Modifier.fillMaxWidth()) {
             runCatching {
                 ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -54,7 +55,8 @@ fun PantallaSueno(acciones: Acciones) {
 
     val episodios = Pantalla.episodios(ctx, 14).reversed()
     if (episodios.isEmpty()) {
-        Encabezado("Sueño", { Titulo("Todavía no hay datos") }, "Android guarda unos días de historial de pantalla. Si acabas de dar el permiso, vuelve mañana.")
+        Seccion("Sueño") {}
+        Nota("Todavía no hay datos. Android guarda unos días de historial de pantalla; si acabas de dar el permiso, vuelve mañana.")
         return
     }
     val promedio = episodios.map { it.minutos }.average().toInt()
@@ -64,11 +66,13 @@ fun PantallaSueno(acciones: Acciones) {
     val dormirProm = episodios.map { minutoDe(it.dormiste).let { m -> if (m >= 720) m - 1440 else m } }.average().toInt()
     val despertarProm = episodios.map { minutoDe(it.despertaste) }.average().toInt()
 
-    Encabezado(
-        "Sueño · últimos ${episodios.size} días",
-        { Text(duracion(promedio), fontSize = 44.sp, fontWeight = FontWeight.Bold) },
-        "En promedio te duermes a las ${dev.eliasg.plato.logica.hora12(dormirProm)} y te levantas a las ${dev.eliasg.plato.logica.hora12(despertarProm)}.",
-    )
+    Seccion("Sueño · últimos ${episodios.size} días") {
+        Text("${duracion(promedio)} por noche", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "En promedio te duermes a las ${dev.eliasg.plato.logica.hora12(dormirProm)} y te levantas a las ${dev.eliasg.plato.logica.hora12(despertarProm)}.",
+            color = tenue, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp),
+        )
+    }
     if (promedio < 420) {
         Nota(
             "Lo recomendado para un adulto son 7 a 9 horas. Dormir poco sube el hambre y los antojos de dulce, " +

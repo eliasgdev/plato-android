@@ -43,7 +43,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import dev.eliasg.plato.datos.Almacen
 import dev.eliasg.plato.datos.Bloque
+import dev.eliasg.plato.datos.Levantado
 import dev.eliasg.plato.datos.Reto
 import dev.eliasg.plato.datos.TipoBloque
 import kotlinx.coroutines.delay
@@ -142,9 +144,22 @@ class AlarmaActivity : ComponentActivity(), SensorEventListener {
 
     private fun apagar() {
         apagando = true
+        registrarLevantado()
         sensores?.unregisterListener(this)
         AlarmaServicio.detener(this)
         finish()
+    }
+
+    /** Apagar la alarma de despertar es la señal más clara de que ya te levantaste. */
+    private fun registrarLevantado() {
+        if (intent.getBooleanExtra("prueba", false)) return
+        val bloque = intent.getStringExtra("bloque")?.let { Programador.bloque(this, it) } ?: return
+        if (bloque.tipo != TipoBloque.DESPERTAR) return
+        val almacen = Almacen.de(this)
+        val fecha = Almacen.diaDeDespertar()
+        // Si hay varias alarmas de despertar, cuenta la primera que apagaste.
+        if (almacen.levantado(fecha) == null) almacen.guardarLevantado(fecha, Levantado(System.currentTimeMillis(), "alarma"))
+        Programador.programarTodo(this)
     }
 
     override fun onDestroy() {

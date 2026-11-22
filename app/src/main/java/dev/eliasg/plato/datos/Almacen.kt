@@ -3,7 +3,9 @@ package dev.eliasg.plato.datos
 import android.content.Context
 import android.content.SharedPreferences
 import dev.eliasg.plato.logica.Actividad
+import dev.eliasg.plato.logica.Ancla
 import dev.eliasg.plato.logica.Comida
+import dev.eliasg.plato.logica.Habito
 import dev.eliasg.plato.logica.Lugar
 import dev.eliasg.plato.logica.Perfil
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +55,9 @@ data class Registro(val comida: Comida, val nombre: String, val kcal: Int, val p
 data class Dia(val registros: List<Registro> = emptyList(), val agua: Int = 0)
 
 data class Peso(val fecha: LocalDate, val kg: Double)
+
+/** Cuándo te levantaste y cómo se supo: "alarma" (la apagaste) o "boton" (lo marcaste tú). */
+data class Levantado(val ms: Long, val como: String)
 
 /** Todo se guarda en el teléfono, en preferencias privadas de la app. */
 class Almacen private constructor(ctx: Context) {
@@ -138,6 +143,66 @@ class Almacen private constructor(ctx: Context) {
     fun guardarBloque(b: Bloque) = guardarBloques(bloques().filter { it.id != b.id } + b)
     fun borrarBloque(id: String) = guardarBloques(bloques().filter { it.id != id })
 
+    // ---------- Rutinas ----------
+
+    fun habitos(): List<Habito> = prefs.getString("habitos", null)?.let { s ->
+        val a = JSONArray(s)
+        (0 until a.length()).mapNotNull { i ->
+            runCatching {
+                val j = a.getJSONObject(i)
+                val dias = j.getJSONArray("dias")
+                Habito(
+                    id = j.getString("id"),
+                    nombre = j.getString("nombre"),
+                    ancla = Ancla.valueOf(j.getString("ancla")),
+                    minutos = j.getInt("minutos"),
+                    dias = (0 until dias.length()).map { dias.getInt(it) }.toSet(),
+                    avisar = j.optBoolean("avisar", true),
+                    activo = j.optBoolean("activo", true),
+                )
+            }.getOrNull()
+        }
+    } ?: emptyList()
+
+    fun guardarHabitos(lista: List<Habito>) = guardar("habitos", JSONArray().apply {
+        lista.forEach { h ->
+            put(
+                JSONObject()
+                    .put("id", h.id).put("nombre", h.nombre).put("ancla", h.ancla.name).put("minutos", h.minutos)
+                    .put("dias", JSONArray(h.dias.sorted())).put("avisar", h.avisar).put("activo", h.activo),
+            )
+        }
+    }.toString())
+
+    fun guardarHabito(h: Habito) {
+        val lista = habitos()
+        guardarHabitos(if (lista.any { it.id == h.id }) lista.map { if (it.id == h.id) h else it } else lista + h)
+    }
+
+    fun borrarHabito(id: String) = guardarHabitos(habitos().filter { it.id != id })
+
+    /** Rutinas cumplidas en una fecha: id → cuándo se marcó (ms). */
+    fun hechos(fecha: LocalDate): Map<String, Long> = prefs.getString("hechos:$fecha", null)?.let { s ->
+        val j = JSONObject(s)
+        j.keys().asSequence().associateWith { j.getLong(it) }
+    } ?: emptyMap()
+
+    /** Marca (o desmarca con null) una rutina como hecha. */
+    fun marcar(fecha: LocalDate, id: String, cuando: Long?) {
+        val m = hechos(fecha).toMutableMap()
+        if (cuando == null) m.remove(id) else m[id] = cuando
+        guardar("hechos:$fecha", JSONObject().apply { m.forEach { (k, v) -> put(k, v) } }.toString())
+    }
+
+    /** Hora real en que te levantaste (al apagar la alarma o con "Ya me levanté"). */
+    fun levantado(fecha: LocalDate): Levantado? = prefs.getString("levantado:$fecha", null)?.let {
+        val j = JSONObject(it)
+        Levantado(j.getLong("ms"), j.optString("como", "boton"))
+    }
+
+    fun guardarLevantado(fecha: LocalDate, l: Levantado?) =
+        guardar("levantado:$fecha", l?.let { JSONObject().put("ms", it.ms).put("como", it.como).toString() })
+
     // ---------- Días ----------
 
     fun dia(fecha: LocalDate): Dia = prefs.getString("dia:$fecha", null)?.let { s ->
@@ -197,5 +262,11 @@ class Almacen private constructor(ctx: Context) {
 
         /** El "día" empieza a las 2 a. m.: lo que comes a la 1 a. m. cuenta para el día anterior. */
         fun hoy(): LocalDate = LocalDateTime.now().minusHours(2).toLocalDate()
+
+        /**
+         * Fecha a la que pertenece un despertar. Levantarse a la 1:30 a. m. cuenta para el día
+         * que empieza, no para el anterior (a diferencia de las comidas).
+         */
+        fun diaDeDespertar(): LocalDate = LocalDate.now()
     }
 }

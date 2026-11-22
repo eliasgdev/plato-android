@@ -80,6 +80,16 @@ object Programador {
                 val t = base.plusMinutes(m.min.toLong())
                 if (t.isAfter(ahora)) lista += Programado(uri("comida", m.comida.name, m.kcal.toString()), ms(t), m.comida.nombre, false)
             }
+            // Rutinas de hoy que faltan.
+            c.habitos.filter { it.hecho == null && it.habito.avisar }.forEach { h ->
+                val t = base.plusMinutes(h.min.toLong())
+                if (t.isAfter(ahora)) lista += Programado(uri("habito", h.habito.id, "x"), ms(t), h.habito.nombre, false)
+            }
+            // Mientras no se sepa a qué hora te levantaste, se revisa la pantalla cada 20 min
+            // (de 2 a. m. a 2 p. m.) para correr las rutinas de la mañana si te levantaste a otra hora.
+            if (!c.confirmado && c.fuenteDespertar != "según tu pantalla" && ahora.hour in 2..13) {
+                lista += Programado(uri("revisar", "dia", "x"), ms(ahora.plusMinutes(20)), "Revisar si ya te levantaste", false)
+            }
         }
         // Cada madrugada se vuelve a armar el día.
         val replan = LocalDate.now().plusDays(if (LocalDateTime.now().hour >= 2) 1 else 0).atTime(2, 5)
@@ -111,6 +121,15 @@ object Programador {
         prefs.edit().putStringSet("uris", lista.map { it.uri.toString() }.toSet()).apply()
     }
 
+    /** Vuelve a avisar de una rutina dentro de 15 minutos. */
+    fun posponer(ctx: Context, idHabito: String) {
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        val cuando = System.currentTimeMillis() + 15 * 60_000L
+        val pi = pendiente(ctx, uri("habito", idHabito, "pospuesto"))
+        if (am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cuando, pi)
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cuando, pi)
+    }
+
     /** Alarma de prueba que suena una sola vez dentro de un minuto, para probarla con el celular bloqueado. */
     fun probarEnUnMinuto(ctx: Context, idBloque: String) {
         val am = ctx.getSystemService(AlarmManager::class.java)
@@ -119,9 +138,9 @@ object Programador {
         am.setAlarmClock(AlarmManager.AlarmClockInfo(cuando, mostrar), pendiente(ctx, uri("prueba", idBloque, "x")))
     }
 
-    private fun uri(tipo: String, id: String, extra: String) = Uri.parse("plato://$tipo/$id/$extra")
+    fun uri(tipo: String, id: String, extra: String) = Uri.parse("plato://$tipo/$id/$extra")
 
-    private fun pendiente(ctx: Context, uri: Uri) = PendingIntent.getBroadcast(
+    fun pendiente(ctx: Context, uri: Uri) = PendingIntent.getBroadcast(
         ctx, 0, Intent(ctx, Disparador::class.java).setData(uri),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )

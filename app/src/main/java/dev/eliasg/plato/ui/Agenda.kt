@@ -74,9 +74,11 @@ fun PantallaAgenda(acciones: Acciones) {
     val bloques = almacen.bloques()
     var editando by remember { mutableStateOf<Bloque?>(null) }
 
-    Encabezado("Agenda", { Titulo("Tu día") }, "Bloques que se repiten: trabajo, estudio, concentración, ejercicio. Cada uno puede avisarte con una notificación o con una alarma que se apaga moviéndote.")
+    Encabezado("Agenda", { Titulo("Tu día") }, "Tu rutina diaria se acomoda a la hora en que te levantas. Los bloques (trabajo, estudio, ejercicio) pueden avisarte con una notificación o con una alarma que se apaga moviéndote.")
 
     Permisos()
+
+    SeccionRutinas(acciones)
 
     Seccion("Bloques", accion = {
         Text("Agregar", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable {
@@ -122,7 +124,7 @@ fun PantallaAgenda(acciones: Acciones) {
             onBorrar = { almacen.borrarBloque(b.id); acciones.aviso("Bloque borrado"); editando = null },
             onProbar = {
                 almacen.guardarBloque(it)
-                ContextCompat.startForegroundService(ctx, Intent(ctx, AlarmaServicio::class.java).putExtra("bloque", it.id))
+                ContextCompat.startForegroundService(ctx, Intent(ctx, AlarmaServicio::class.java).putExtra("bloque", it.id).putExtra("prueba", true))
             },
             onProbarLuego = {
                 almacen.guardarBloque(it)
