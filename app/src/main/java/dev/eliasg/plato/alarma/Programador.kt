@@ -111,6 +111,14 @@ object Programador {
         prefs.edit().putStringSet("uris", lista.map { it.uri.toString() }.toSet()).apply()
     }
 
+    /** Alarma de prueba que suena una sola vez dentro de un minuto, para probarla con el celular bloqueado. */
+    fun probarEnUnMinuto(ctx: Context, idBloque: String) {
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        val cuando = System.currentTimeMillis() + 60_000
+        val mostrar = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        am.setAlarmClock(AlarmManager.AlarmClockInfo(cuando, mostrar), pendiente(ctx, uri("prueba", idBloque, "x")))
+    }
+
     private fun uri(tipo: String, id: String, extra: String) = Uri.parse("plato://$tipo/$id/$extra")
 
     private fun pendiente(ctx: Context, uri: Uri) = PendingIntent.getBroadcast(

@@ -124,13 +124,19 @@ fun PantallaAgenda(acciones: Acciones) {
                 almacen.guardarBloque(it)
                 ContextCompat.startForegroundService(ctx, Intent(ctx, AlarmaServicio::class.java).putExtra("bloque", it.id))
             },
+            onProbarLuego = {
+                almacen.guardarBloque(it)
+                dev.eliasg.plato.alarma.Programador.probarEnUnMinuto(ctx, it.id)
+                acciones.aviso("Sonará en 1 minuto. Bloquea el celular y espera.")
+                editando = null
+            },
         )
     }
 }
 
 @Composable
 private fun EditorBloque(
-    inicial: Bloque, nuevo: Boolean, onCerrar: () -> Unit, onGuardar: (Bloque) -> Unit, onBorrar: () -> Unit, onProbar: (Bloque) -> Unit,
+    inicial: Bloque, nuevo: Boolean, onCerrar: () -> Unit, onGuardar: (Bloque) -> Unit, onBorrar: () -> Unit, onProbar: (Bloque) -> Unit, onProbarLuego: (Bloque) -> Unit,
 ) {
     var b by remember { mutableStateOf(inicial) }
     Dialog(onDismissRequest = onCerrar, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -210,6 +216,8 @@ private fun EditorBloque(
                 if (b.aviso == Aviso.ALARMA) {
                     Spacer(Modifier.height(8.dp))
                     BotonSecundario("Probar la alarma ahora", Modifier.fillMaxWidth()) { onProbar(b) }
+                    Spacer(Modifier.height(8.dp))
+                    BotonSecundario("Probar en 1 minuto (con el celular bloqueado)", Modifier.fillMaxWidth()) { onProbarLuego(b) }
                 }
                 if (!nuevo) {
                     Spacer(Modifier.height(8.dp))

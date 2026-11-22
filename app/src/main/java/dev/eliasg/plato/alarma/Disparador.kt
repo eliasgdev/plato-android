@@ -43,6 +43,9 @@ class Disparador : BroadcastReceiver() {
                     }
                 }
             }
+            "prueba" -> ContextCompat.startForegroundService(
+                ctx, Intent(ctx, AlarmaServicio::class.java).putExtra("bloque", partes[0]),
+            )
             "comida" -> {
                 val kcal = partes.getOrNull(1)
                 val nombre = runCatching { dev.eliasg.plato.logica.Comida.valueOf(partes[0]).nombre }.getOrDefault("Comida")
