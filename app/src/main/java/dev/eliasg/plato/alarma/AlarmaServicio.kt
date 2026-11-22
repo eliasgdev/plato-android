@@ -5,6 +5,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -90,10 +92,25 @@ class AlarmaServicio : Service() {
             }
             if (reproductor?.isPlaying == false) runCatching { reproductor?.start() }
             if (vueltas % 6 == 0) vibrar()
+            linterna(vueltas % 2 == 0)
             if (vueltas % 4 == 0 && !AlarmaActivity.alFrente) pantalla?.let { runCatching { startActivity(it) } }
             vueltas++
             manejador.postDelayed(this, 500)
         }
+    }
+
+    /** La cámara que tiene flash (la de atrás). */
+    private val camaraFlash: String? by lazy {
+        runCatching {
+            val cm = getSystemService(CameraManager::class.java)
+            cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
+        }.getOrNull()
+    }
+
+    /** Prende o apaga la linterna; si la cámara está ocupada, simplemente no hace nada. */
+    private fun linterna(encendida: Boolean) {
+        val id = camaraFlash ?: return
+        runCatching { getSystemService(CameraManager::class.java).setTorchMode(id, encendida) }
     }
 
     private fun vibrar() {
@@ -127,6 +144,7 @@ class AlarmaServicio : Service() {
         reproductor?.runCatching { stop(); release() }
         reproductor = null
         getSystemService(VibratorManager::class.java).defaultVibrator.cancel()
+        linterna(false)
         if (volumenPrevio >= 0) {
             getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_ALARM, volumenPrevio, 0)
             volumenPrevio = -1
