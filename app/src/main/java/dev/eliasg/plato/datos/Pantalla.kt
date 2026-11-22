@@ -4,15 +4,18 @@ import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.os.PowerManager
 import android.os.Process
 import dev.eliasg.plato.logica.Comida
 import dev.eliasg.plato.logica.ComidaDelDia
 import dev.eliasg.plato.logica.Encendido
 import dev.eliasg.plato.logica.Episodio
+import dev.eliasg.plato.logica.HabitoDelDia
 import dev.eliasg.plato.logica.Perfil
 import dev.eliasg.plato.logica.Plan
 import dev.eliasg.plato.logica.detectarSueno
 import dev.eliasg.plato.logica.horario
+import dev.eliasg.plato.logica.minutoHabito
 import dev.eliasg.plato.logica.plan
 import java.time.Instant
 import java.time.LocalDate
@@ -66,7 +69,12 @@ object Pantalla {
     fun despertarHoy(ctx: Context): Int? {
         val zona = ZoneId.systemDefault()
         val inicioDia = Almacen.hoy().atStartOfDay(zona).toInstant().toEpochMilli()
-        val ep = episodios(ctx, 2).lastOrNull { it.despertaste >= inicioDia - 3 * 3600_000L } ?: return null
+        val ahora = System.currentTimeMillis()
+        val despierto = ctx.getSystemService(PowerManager::class.java).isInteractive
+        // Con la pantalla apagada, el último "despertar" es solo el momento de la consulta: sigues dormido.
+        val ep = episodios(ctx, 2)
+            .filter { despierto || it.despertaste < ahora - 2 * 60_000L }
+            .lastOrNull { it.despertaste >= inicioDia - 3 * 3600_000L } ?: return null
         val t = Instant.ofEpochMilli(ep.despertaste).atZone(zona)
         if (t.toLocalDate() != LocalDate.now(zona) && t.toLocalDate() != Almacen.hoy()) return null
         return t.hour * 60 + t.minute
@@ -86,6 +94,10 @@ data class Contexto(
     val porComida: Map<Comida, Int>,
     val kcal: Int,
     val prot: Int,
+    /** Rutinas de hoy, en orden de hora. */
+    val habitos: List<HabitoDelDia>,
+    /** true si la hora de levantarte es real (alarma apagada o "Ya me levanté"), no estimada. */
+    val confirmado: Boolean,
 )
 
 /** Arma todo lo del día: hora de despertar (pantalla > alarma de hoy > perfil), horario y lo registrado. */
@@ -98,8 +110,13 @@ fun contexto(ctx: Context): Contexto? {
     val diaSemana = fecha.dayOfWeek.value
     val bloques = almacen.bloques().filter { it.activo && diaSemana in it.dias }
     val alarma = bloques.firstOrNull { it.tipo == TipoBloque.DESPERTAR }?.inicio
-    val pantalla = Pantalla.despertarHoy(ctx)
+    val zona = ZoneId.systemDefault()
+    val hoyCalendario = LocalDate.now(zona)
+    val levantado = (if (hoyCalendario != fecha) almacen.levantado(hoyCalendario) else null) ?: almacen.levantado(fecha)
+    val pantalla = if (levantado == null) Pantalla.despertarHoy(ctx) else null
     val (despertar, fuente) = when {
+        levantado != null -> Instant.ofEpochMilli(levantado.ms).atZone(zona).let { it.hour * 60 + it.minute } to
+            (if (levantado.como == "alarma") "cuando apagaste la alarma" else "según marcaste")
         pantalla != null -> pantalla to "según tu pantalla"
         alarma != null -> alarma to "según tu alarma"
         else -> perfil.despertar to "según tu perfil"
@@ -108,8 +125,13 @@ fun contexto(ctx: Context): Contexto? {
     val dormir = bloques.firstOrNull { it.tipo == TipoBloque.DORMIR }?.let { (it.inicio + 30) % 1440 } ?: perfil.dormir
     val comidas = horario(despertar, dormir, p.meta, almacen.fijas())
     val porComida = dia.registros.groupBy { it.comida }.mapValues { (_, r) -> r.sumOf { it.kcal } }
+    val hechos = almacen.hechos(fecha)
+    val habitos = almacen.habitos()
+        .filter { it.activo && diaSemana in it.dias }
+        .map { HabitoDelDia(it, minutoHabito(it, despertar, dormir), hechos[it.id]) }
+        .sortedBy { it.min }
     return Contexto(
         perfil, p, fecha, dia, despertar, fuente, dormir, comidas, porComida,
-        dia.registros.sumOf { it.kcal }, dia.registros.sumOf { it.prot },
+        dia.registros.sumOf { it.kcal }, dia.registros.sumOf { it.prot }, habitos, levantado != null,
     )
 }

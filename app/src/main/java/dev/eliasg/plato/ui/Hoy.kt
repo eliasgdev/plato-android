@@ -1,6 +1,8 @@
 package dev.eliasg.plato.ui
 
+import android.app.TimePickerDialog
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,9 +14,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.FilledIconButton
@@ -28,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
@@ -40,6 +45,7 @@ import dev.eliasg.plato.Acciones
 import dev.eliasg.plato.Vista
 import dev.eliasg.plato.alarma.Programador
 import dev.eliasg.plato.datos.Almacen
+import dev.eliasg.plato.datos.Levantado
 import dev.eliasg.plato.datos.Pantalla
 import dev.eliasg.plato.datos.contexto
 import dev.eliasg.plato.logica.CONSEJOS
@@ -95,6 +101,28 @@ fun PantallaHoy(acciones: Acciones) {
     )
 
     Nota("Te levantaste a las ${hora12(c.despertar)} ${c.fuenteDespertar}.")
+    if (!c.confirmado) {
+        // La hora de levantarte mueve todas las rutinas y comidas; confirmarla la hace exacta.
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Pasadas 4 h, "ahora" ya no sirve como hora de levantarse: solo se puede elegir la hora.
+            if (ahora < c.despertar + 240) {
+                BotonSecundario("Ya me levanté") {
+                    almacen.guardarLevantado(Almacen.diaDeDespertar(), Levantado(System.currentTimeMillis(), "boton"))
+                    acciones.aviso("Listo. Tus rutinas y comidas se acomodaron a esta hora.")
+                }
+                Spacer(Modifier.width(16.dp))
+            }
+            Text(
+                "Me levanté a otra hora", color = MaterialTheme.colorScheme.primary, fontSize = 14.sp,
+                modifier = Modifier.clickable {
+                    TimePickerDialog(ctx, { _, h, m ->
+                        val cuando = LocalDate.now().atTime(h, m).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        almacen.guardarLevantado(Almacen.diaDeDespertar(), Levantado(cuando, "boton"))
+                    }, c.despertar / 60 % 24, c.despertar % 60, false).show()
+                }.padding(vertical = 8.dp),
+            )
+        }
+    }
     if (ultimoSueno != null && ultimoSueno.minutos < 360) {
         val h = ultimoSueno.minutos / 60
         val m = ultimoSueno.minutos % 60
@@ -119,6 +147,43 @@ fun PantallaHoy(acciones: Acciones) {
                 }
                 Linea()
             }
+        }
+    }
+
+    if (c.habitos.isNotEmpty()) {
+        val hechas = c.habitos.count { it.hecho != null }
+        Seccion("Rutina · $hechas de ${c.habitos.size}", accion = {
+            Text("Editar", color = MaterialTheme.colorScheme.primary, fontSize = 14.sp, modifier = Modifier.clickable { acciones.ir(Vista.AGENDA) })
+        }) {
+            c.habitos.forEach { h ->
+                val hecha = h.hecho != null
+                val tarde = !hecha && h.min < ahora - 30
+                Row(
+                    Modifier.fillMaxWidth().clickable {
+                        almacen.marcar(c.fecha, h.habito.id, if (hecha) null else System.currentTimeMillis())
+                    }.padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(hora12(h.min), color = if (hecha) Verde else tenue, fontSize = 14.sp, modifier = Modifier.width(88.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(h.habito.nombre, fontWeight = FontWeight.Medium, color = if (hecha) tenue else MaterialTheme.colorScheme.onSurface)
+                        if (h.hecho != null) {
+                            val t = Instant.ofEpochMilli(h.hecho).atZone(ZoneId.systemDefault())
+                            Text("Hecho a las ${hora12(t.hour * 60 + t.minute)}", color = tenue, fontSize = 13.sp)
+                        } else if (tarde) {
+                            Text("Se pasó la hora", color = tenue, fontSize = 13.sp)
+                        }
+                    }
+                    Marca(hecha)
+                }
+                Linea()
+            }
+        }
+    } else {
+        Seccion("Rutina") {
+            Nota("Agrega lo que haces cada día (bañarte, tender la cama, el medicamento) y Plato te avisa a la hora según cuándo te levantes.")
+            Spacer(Modifier.height(10.dp))
+            BotonSecundario("Armar mi rutina") { acciones.ir(Vista.AGENDA) }
         }
     }
 
@@ -185,6 +250,19 @@ fun PantallaHoy(acciones: Acciones) {
         Box(Modifier.width(2.dp).height(40.dp).background(MaterialTheme.colorScheme.primary))
         Spacer(Modifier.width(12.dp))
         Text(consejo, color = tenue, fontSize = 15.sp, lineHeight = 21.sp)
+    }
+}
+
+/** Círculo para marcar algo como hecho. */
+@Composable
+fun Marca(hecha: Boolean) {
+    Box(
+        Modifier.size(26.dp).clip(CircleShape)
+            .background(if (hecha) Verde else MaterialTheme.colorScheme.surface)
+            .border(1.5.dp, if (hecha) Verde else MaterialTheme.colorScheme.outline, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (hecha) Icon(Icons.Filled.Check, "Hecho", tint = Color.White, modifier = Modifier.size(16.dp))
     }
 }
 

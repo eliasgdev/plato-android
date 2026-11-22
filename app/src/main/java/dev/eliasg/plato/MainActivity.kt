@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
@@ -49,7 +50,7 @@ import dev.eliasg.plato.ui.PantallaAgenda
 import dev.eliasg.plato.ui.PantallaBienvenida
 import dev.eliasg.plato.ui.PantallaComer
 import dev.eliasg.plato.ui.PantallaHoy
-import dev.eliasg.plato.ui.PantallaSueno
+import dev.eliasg.plato.ui.PantallaProgreso
 import dev.eliasg.plato.ui.PantallaYo
 import dev.eliasg.plato.ui.Tema
 import kotlinx.coroutines.delay
@@ -72,7 +73,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-enum class Vista(val nombre: String) { HOY("Hoy"), AGENDA("Agenda"), COMER("Qué como"), SUENO("Sueño"), YO("Yo") }
+enum class Vista(val nombre: String) { HOY("Hoy"), AGENDA("Agenda"), COMER("Qué como"), PROGRESO("Progreso"), YO("Yo") }
 
 /** Lo que cada pantalla necesita para avisar o navegar. */
 class Acciones(val aviso: (String) -> Unit, val irAComer: (Comida?) -> Unit, val ir: (Vista) -> Unit)
@@ -145,7 +146,7 @@ fun App(vistaPedida: String?, onVistaUsada: () -> Unit) {
                         Vista.HOY -> PantallaHoy(acciones)
                         Vista.AGENDA -> PantallaAgenda(acciones)
                         Vista.COMER -> PantallaComer(comida, acciones) { comida = it }
-                        Vista.SUENO -> PantallaSueno(acciones)
+                        Vista.PROGRESO -> PantallaProgreso(acciones)
                         Vista.YO -> PantallaYo(acciones)
                     }
                 }
@@ -160,6 +161,7 @@ private fun IconoVista(v: Vista) {
         Vista.HOY -> Icons.Filled.Home
         Vista.AGENDA -> Icons.Filled.DateRange
         Vista.YO -> Icons.Filled.Person
+        Vista.PROGRESO -> Icons.Filled.CheckCircle
         else -> null
     }
     if (vector != null) Icon(vector, contentDescription = null)

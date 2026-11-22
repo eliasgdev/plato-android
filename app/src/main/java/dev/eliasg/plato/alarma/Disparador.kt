@@ -44,8 +44,23 @@ class Disparador : BroadcastReceiver() {
                 }
             }
             "prueba" -> ContextCompat.startForegroundService(
-                ctx, Intent(ctx, AlarmaServicio::class.java).putExtra("bloque", partes[0]),
+                ctx, Intent(ctx, AlarmaServicio::class.java).putExtra("bloque", partes[0]).putExtra("prueba", true),
             )
+            "habito" -> {
+                val id = partes[0]
+                val h = Almacen.de(ctx).habitos().find { it.id == id && it.activo }
+                val hecho = Almacen.de(ctx).hechos(Almacen.hoy()).containsKey(id)
+                if (h != null && !hecho) notificarHabito(ctx, h.id, h.nombre)
+            }
+            "hecho" -> {
+                Almacen.de(ctx).marcar(Almacen.hoy(), partes[0], System.currentTimeMillis())
+                cancelar(ctx, partes[0])
+            }
+            "posponer" -> {
+                Programador.posponer(ctx, partes[0])
+                cancelar(ctx, partes[0])
+            }
+            // "revisar" no hace nada más: al final se vuelve a programar todo con la hora de despertar al día.
             "comida" -> {
                 val kcal = partes.getOrNull(1)
                 val nombre = runCatching { dev.eliasg.plato.logica.Comida.valueOf(partes[0]).nombre }.getOrDefault("Comida")
@@ -56,6 +71,35 @@ class Disparador : BroadcastReceiver() {
     }
 
     companion object {
+        private fun idNotificacion(idHabito: String) = ("habito:" + idHabito).hashCode()
+
+        private fun cancelar(ctx: Context, idHabito: String) =
+            ctx.getSystemService(NotificationManager::class.java).cancel(idNotificacion(idHabito))
+
+        /** Aviso de una rutina con botones para marcarla hecha o posponerla sin abrir la app. */
+        fun notificarHabito(ctx: Context, idHabito: String, nombre: String) {
+            val n = idNotificacion(idHabito)
+            fun accion(tipo: String) = PendingIntent.getBroadcast(
+                ctx, 0, Intent(ctx, Disparador::class.java).setData(Programador.uri(tipo, idHabito, "x")),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val abrir = PendingIntent.getActivity(
+                ctx, n, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val notif = NotificationCompat.Builder(ctx, Programador.CANAL_RECORDATORIO)
+                .setSmallIcon(R.drawable.ic_notificacion)
+                .setContentTitle(nombre)
+                .setContentText("Es la hora de tu rutina.")
+                .setContentIntent(abrir)
+                .setAutoCancel(true)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .addAction(0, "Hecho", accion("hecho"))
+                .addAction(0, "En 15 min", accion("posponer"))
+                .build()
+            runCatching { ctx.getSystemService(NotificationManager::class.java).notify(n, notif) }
+        }
+
         fun notificar(ctx: Context, id: Int, titulo: String, texto: String, vista: String) {
             val abrir = PendingIntent.getActivity(
                 ctx, id, Intent(ctx, MainActivity::class.java).putExtra("vista", vista).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
