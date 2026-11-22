@@ -60,10 +60,46 @@ class AlarmaServicio : Service() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "plato:alarma").apply { acquire(LIMITE) }
         sonar()
         runCatching { startActivity(pantalla) }
+        this.pantalla = pantalla
         // Por seguridad, la alarma no suena más de 30 minutos.
         manejador.postDelayed({ detener() }, LIMITE)
         sonando = true
+        AlarmaActivity.apagando = false
+        manejador.post(vigilante)
         return START_STICKY
+    }
+
+    private var pantalla: Intent? = null
+    private var vueltas = 0
+
+    /**
+     * Cada medio segundo: si bajaron el volumen, lo sube otra vez al máximo; cada 3 s vuelve a
+     * arrancar la vibración (el sistema la cancela al tocar los botones) y, si la pantalla de la
+     * alarma no está al frente, la vuelve a abrir.
+     */
+    private val vigilante = object : Runnable {
+        override fun run() {
+            if (reproductor == null || AlarmaActivity.apagando) return
+            val audio = getSystemService(AudioManager::class.java)
+            val max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+            if (audio.getStreamVolume(AudioManager.STREAM_ALARM) < max) {
+                audio.setStreamVolume(AudioManager.STREAM_ALARM, max, 0)
+            }
+            if (audio.isStreamMute(AudioManager.STREAM_ALARM)) {
+                audio.adjustStreamVolume(AudioManager.STREAM_ALARM, AudioManager.ADJUST_UNMUTE, 0)
+            }
+            if (reproductor?.isPlaying == false) runCatching { reproductor?.start() }
+            if (vueltas % 6 == 0) vibrar()
+            if (vueltas % 4 == 0 && !AlarmaActivity.alFrente) pantalla?.let { runCatching { startActivity(it) } }
+            vueltas++
+            manejador.postDelayed(this, 500)
+        }
+    }
+
+    private fun vibrar() {
+        val patron = longArrayOf(0, 800, 600)
+        getSystemService(VibratorManager::class.java).defaultVibrator
+            .vibrate(VibrationEffect.createWaveform(patron, 0), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
     }
 
     private fun sonar() {
@@ -83,9 +119,7 @@ class AlarmaServicio : Service() {
             prepare()
             start()
         }
-        val patron = longArrayOf(0, 800, 600)
-        getSystemService(VibratorManager::class.java).defaultVibrator
-            .vibrate(VibrationEffect.createWaveform(patron, 0), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+        vibrar()
     }
 
     private fun detener() {

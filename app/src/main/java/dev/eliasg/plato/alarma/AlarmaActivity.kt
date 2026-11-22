@@ -8,6 +8,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -116,7 +117,31 @@ class AlarmaActivity : ComponentActivity(), SensorEventListener {
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
+    // Los botones de volumen no hacen nada mientras suena la alarma.
+    private fun esVolumen(k: Int) = k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN || k == KeyEvent.KEYCODE_VOLUME_MUTE
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?) = esVolumen(keyCode) || super.onKeyDown(keyCode, event)
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?) = esVolumen(keyCode) || super.onKeyUp(keyCode, event)
+    override fun onKeyLongPress(keyCode: Int, event: KeyEvent?) = esVolumen(keyCode) || super.onKeyLongPress(keyCode, event)
+
+    override fun onStart() {
+        super.onStart()
+        alFrente = true
+    }
+
+    override fun onStop() {
+        alFrente = false
+        super.onStop()
+    }
+
+    companion object {
+        /** El servicio la vuelve a abrir si no está al frente. */
+        @Volatile var alFrente = false
+        /** Se cumplió el reto: el servicio ya no debe volver a abrirla. */
+        @Volatile var apagando = false
+    }
+
     private fun apagar() {
+        apagando = true
         sensores?.unregisterListener(this)
         AlarmaServicio.detener(this)
         finish()

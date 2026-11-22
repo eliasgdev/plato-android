@@ -256,6 +256,9 @@ fun Permisos(mostrarTodos: Boolean = false) {
         P("Pantalla completa", "Para que la alarma aparezca con el celular bloqueado", Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent()) {
             if (Build.VERSION.SDK_INT >= 34) abrir(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
         },
+        P("Mostrar sobre otras apps", "Para que la alarma vuelva a aparecer si sales de ella", Settings.canDrawOverlays(ctx)) {
+            abrir(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+        },
         P("Actividad física", "Para contar pasos al apagar la alarma", concedido(Manifest.permission.ACTIVITY_RECOGNITION)) {
             lanzador.launch(Manifest.permission.ACTIVITY_RECOGNITION)
         },
